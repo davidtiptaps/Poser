@@ -3,8 +3,11 @@
 }
 body {
   color: #f5f6ef;
-  font: 15px system-ui;
-  --lime: #d7ff7c;
+  font:
+    15px -apple-system,
+    BlinkMacSystemFont,
+    system-ui;
+  --yellow: #ffd60a;
   color-scheme: dark;
 }
 main {
@@ -38,7 +41,7 @@ svg {
 }
 strong svg,
 .empty svg {
-  color: var(--lime);
+  color: var(--yellow);
   width: auto;
 }
 small,
@@ -54,11 +57,17 @@ footer {
   padding: 16px 0;
 }
 nav {
-  margin: 14px 0;
-  background: #202325;
-  border-radius: 15px;
-  padding: 4px;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 5;
+  justify-content: center;
   gap: 0;
+  background: #181818e8;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 0.5px solid #ffffff26;
+  padding: 6px env(safe-area-inset-right) max(7px, env(safe-area-inset-bottom))
+    env(safe-area-inset-left);
 }
 button,
 select,
@@ -68,7 +77,7 @@ summary {
   font-size: 14px;
   font-weight: 550;
   min-height: 44px;
-  background: #282c2e;
+  background: #1c1c1e;
   border: 0;
   color: inherit;
   padding: 0 10px;
@@ -85,10 +94,75 @@ nav button,
   padding: 0 5px;
 }
 nav button {
+  flex-direction: column;
+  gap: 2px;
+  max-width: 180px;
   background: transparent;
-  font-size: 13px;
-  padding: 0 3px;
+  font-size: 11px;
+  color: #999;
 }
+nav svg {
+  width: 24px;
+}
+nav button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--yellow);
+}
+.photos {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+}
+.photos header {
+  padding: 5px 0;
+}
+.photos strong {
+  letter-spacing: -0.4px;
+  font-size: 17px;
+}
+.photos h2 {
+  font-size: 34px;
+  margin-top: 18px;
+}
+.photos section > .row button,
+.accent {
+  border-radius: 28px;
+}
+.photos .empty {
+  color: var(--yellow);
+}
+.photos .empty h3 {
+  color: white;
+}
+.photos .empty p {
+  color: #aaa;
+}
+.photos .tiles .row button {
+  background: transparent;
+}
+.photos .tiles .row button[aria-pressed="true"] {
+  color: var(--yellow);
+}
+.photos .tiles button[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.photos .tile {
+  background: transparent;
+}
+.photos .tile img {
+  border-radius: 12px;
+}
+.photos .tile span {
+  padding: 7px 3px 0;
+}
+.photos .tiles {
+  gap: 12px 8px;
+}
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+button svg {
+  stroke-width: 1.8;
+}
+
 button {
   justify-content: center;
 }
@@ -100,8 +174,8 @@ button:disabled {
 }
 button[aria-pressed="true"],
 .accent {
-  color: #172007;
-  background: var(--lime);
+  color: #000;
+  background: var(--yellow);
 }
 input {
   width: 100%;
@@ -109,7 +183,7 @@ input {
   margin: 12px 0;
 }
 input[type="range"] {
-  accent-color: var(--lime);
+  accent-color: var(--yellow);
   flex: 1;
   margin: 0;
   padding: 0;
@@ -182,7 +256,7 @@ img {
   margin: auto;
   touch-action: none;
   user-select: none;
-  border-radius: 12px;
+  border-radius: 0;
   display: grid;
   place-items: center;
 }
@@ -208,7 +282,7 @@ img {
 .level {
   position: absolute;
   width: 44%;
-  border-top: 2px solid var(--lime);
+  border-top: 2px solid var(--yellow);
 }
 .frame b,
 .frame button {
@@ -223,27 +297,6 @@ fieldset {
   min-width: 0;
   margin: 0;
   padding: 6px 0;
-}
-.panel {
-  max-width: 470px;
-  margin: auto;
-}
-.shutter {
-  padding: 10px 0;
-  justify-content: space-evenly;
-}
-.shutter > * {
-  max-width: 85px;
-}
-.snap {
-  flex: none;
-  width: 68px;
-  height: 68px;
-  border: 4px solid white;
-  box-shadow: inset 0 0 0 4px #131516;
-  background: white;
-  border-radius: 50%;
-  color: black;
 }
 .compare {
   display: flex;
@@ -271,7 +324,7 @@ summary {
 .tools {
   position: sticky;
   top: 0;
-  background: #131516;
+  background: #000;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
@@ -281,34 +334,6 @@ summary {
 [role="status"] {
   width: 100%;
   margin: 6px 0;
-  color: var(--lime);
+  color: var(--yellow);
   overflow-wrap: anywhere;
-}
-@media (orientation: landscape) and (min-width: 650px) {
-  .camera {
-    display: grid;
-    grid-template-columns: 1fr 320px;
-    gap: 12px;
-    align-items: start;
-  }
-  .frame {
-    position: sticky;
-    top: 4px;
-    width: min(100%, var(--land)) !important;
-  }
-  .panel {
-    width: 100%;
-  }
-}
-@media (max-width: 375px) {
-  nav svg {
-    display: none;
-  }
-  .row {
-    gap: 4px;
-  }
-  button,
-  select {
-    font-size: 12px;
-  }
 }

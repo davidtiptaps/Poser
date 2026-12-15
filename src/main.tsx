@@ -7,7 +7,13 @@ import {
   Images,
   Camera,
   Grid3X3,
-  SwitchCamera,
+  RefreshCw,
+  ChevronUp,
+  Timer,
+  Blend,
+  X,
+  Image as ImageIcon,
+  Minus,
   Lock,
   Unlock,
   FlipHorizontal,
@@ -31,12 +37,14 @@ import { useVoice } from "./voice";
 import { Gallery, Pic, Export } from "./gallery";
 import { Library } from "./library";
 import "./style.css";
+import "./camera.css";
 
 function App() {
   const refs =
     useLiveQuery(() => db.refs.orderBy("time").reverse().toArray(), []) ?? [];
   const shots =
     useLiveQuery(() => db.shots.orderBy("time").reverse().toArray(), []) ?? [];
+  const [expanded, expand] = useState(false);
   const [unsaved, hold] = useState<Ref>(),
     [page, go] = useState("References"),
     [ref, select] = useState<Ref>(),
@@ -146,6 +154,7 @@ function App() {
     }
   }
   function navigate(name: string) {
+    expand(false);
     cancel();
     hide(false);
     points.current.clear();
@@ -307,156 +316,451 @@ function App() {
       },
     );
   }
+  useEffect(() => {
+    if (!["Saved to gallery", "Reference saved"].includes(msg)) return;
+    const t = setTimeout(() => report(""), 1800);
+    return () => clearTimeout(t);
+  }, [msg, pending]);
+  const hardware = cam.available("zoom"),
+    currentZoom = hardware ? cam.settings.zoom! : zoom,
+    minZoom = hardware ? cam.caps.zoom!.min : 1,
+    maxZoom = hardware ? cam.caps.zoom!.max : 4;
   const layer = ref && (p.mode === "Original" ? ref.preview : ref[p.mode]);
   return (
-    <main>
-      <header>
-        <strong>
-          <Aperture /> Poser
-        </strong>
-        <small>
-          v{version} ·{" "}
-          {offline || navigator.serviceWorker?.controller
-            ? "Offline ready"
-            : "Local only"}
-        </small>
-      </header>
-      <nav>
-        {["References", "Camera", "Gallery"].map((name, i) => (
-          <button
-            key={name}
-            disabled={processing || loading || (!!pending && !ref)}
-            aria-pressed={name === page}
-            onClick={() => navigate(name)}
-          >
-            {[<Images />, <Camera />, <Grid3X3 />][i]}
-            {name}
+    <main className={active ? "shooting" : "photos"}>
+      {!active && (
+        <>
+          <header>
+            <strong>
+              <Aperture /> Poser
+            </strong>
+            <small>
+              v{version} ·{" "}
+              {offline || navigator.serviceWorker?.controller
+                ? "Offline ready"
+                : "Local only"}
+            </small>
+          </header>
+          <nav>
+            {["References", "Camera", "Gallery"].map((name, i) => (
+              <button
+                key={name}
+                disabled={processing || loading || (!!pending && !ref)}
+                aria-pressed={name === page}
+                onClick={() => navigate(name)}
+              >
+                {[<Images />, <Camera />, <Grid3X3 />][i]}
+                {name}
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
+      <div className="notices">
+        {update && (
+          <button disabled={blocking} onClick={() => updateServiceWorker(true)}>
+            Apply update
           </button>
+        )}
+        {(msg || pending > 0) && (
+          <button role="status" onClick={() => report("")}>
+            {pending ? "Saving… " + pending : msg}
+          </button>
+        )}
+        {unsaved && (
+          <div>
+            Unsaved reference{" "}
+            <button
+              disabled={!!pending}
+              onClick={() => persist(() => saveReference(unsaved))}
+            >
+              Retry
+            </button>
+            <Export shots={[unsaved]} />
+          </div>
+        )}
+        {failed.map((s) => (
+          <div key={s.id}>
+            Unsaved photo{" "}
+            <button
+              disabled={!!pending}
+              onClick={() => persist(() => store(s))}
+            >
+              Retry
+            </button>
+            <Export shots={[s]} />
+          </div>
         ))}
-      </nav>
-      {update && (
-        <button disabled={blocking} onClick={() => updateServiceWorker(true)}>
-          Apply update
-        </button>
-      )}
-      {(msg || pending > 0) && (
-        <button role="status" onClick={() => report("")}>
-          {pending ? "Saving… " + pending : msg}
-        </button>
-      )}
-      {unsaved && (
-        <div>
-          Unsaved reference{" "}
-          <button
-            disabled={!!pending}
-            onClick={() => persist(() => saveReference(unsaved))}
-          >
-            Retry
-          </button>
-          <Export shots={[unsaved]} />
-        </div>
-      )}
-      {failed.map((s) => (
-        <div key={s.id}>
-          Unsaved photo{" "}
-          <button disabled={!!pending} onClick={() => persist(() => store(s))}>
-            Retry
-          </button>
-          <Export shots={[s]} />
-        </div>
-      ))}
+      </div>
       {page === "References" ? (
         <Library {...{ refs, choose, report, busy }} />
       ) : page === "Gallery" ? (
         <Gallery {...{ refs, shots }} />
       ) : (
         <div className="camera">
-          <div
-            className="frame"
-            style={
-              {
-                "--land": ratioN * 95 + "svh",
-                aspectRatio: String(ratioN),
-                width: "min(100%, " + ratioN * 52 + "svh)",
-              } as React.CSSProperties
-            }
-            onPointerDown={(e) => {
-              if (
-                e.target === e.currentTarget &&
-                !count &&
-                points.current.size < 2
-              ) {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                points.current.set(e.pointerId, pointer(e));
-              }
-            }}
-            onPointerMove={drag}
-            onLostPointerCapture={(e) => points.current.delete(e.pointerId)}
-            onPointerUp={(e) => {
-              const a = points.current.get(e.pointerId),
-                b = pointer(e);
-              if (
-                a &&
-                points.current.size === 1 &&
-                Math.hypot(a.x - b.x, a.y - b.y) < 4 &&
-                (p.locked || !ref)
-              )
-                focus(e);
-              points.current.delete(e.pointerId);
-            }}
-          >
-            <video
-              ref={cam.video}
-              playsInline
-              muted
-              style={{
-                transform:
-                  "scale(" + (flip ? -digital : digital) + "," + digital + ")",
-              }}
-            />
-            {layer && (
-              <Pic
-                blob={layer}
-                className="overlay"
-                style={{
-                  opacity: hidden ? 0 : p.opacity / 100,
-                  transform: transform(p),
-                }}
-              />
-            )}
-            {grid && <div className="grid" />}
-            {level && (
-              <div
-                className="level"
-                style={{ transform: "rotate(" + angle + "rad)" }}
-              />
-            )}
-            {!!count && <b>{count}</b>}
-            {!cam.ready && (
+          <div className="rail">
+            <button
+              aria-label="References"
+              disabled={processing || (!!pending && !ref)}
+              onClick={() => navigate("References")}
+            >
+              {ref ? <Pic blob={ref.thumb} /> : <Images />}
+            </button>
+            {ref ? (
               <button
-                onClick={() => {
-                  report("");
-                  cam.reconnect();
-                }}
+                disabled={processing || !!count}
+                aria-label="Lock"
+                aria-pressed={p.locked}
+                onClick={() => change({ locked: !p.locked })}
               >
-                Reconnect camera
+                {p.locked ? <Lock /> : <Unlock />}
+              </button>
+            ) : (
+              <button
+                aria-label="Grid"
+                aria-pressed={grid}
+                onClick={() => lines(!grid)}
+              >
+                <Grid3X3 />
               </button>
             )}
-          </div>
-          <div className="panel">
-            {cam.available("pointsOfInterest") && (
-              <small>Tap to focus {ref ? "with alignment locked" : ""}</small>
-            )}
-            <div className="row shutter">
+            <button
+              className="more"
+              aria-label="Camera controls"
+              aria-expanded={expanded}
+              onClick={() => expand(!expanded)}
+            >
+              <ChevronUp />
+            </button>
+            {ref ? (
               <button
-                aria-label="Switch camera"
-                disabled={!!count}
-                onClick={() => {
-                  switchSide(!front);
-                  magnify(1);
+                aria-label="Hold to hide"
+                className="peek"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  hide(true);
                 }}
+                onLostPointerCapture={() => hide(false)}
+                onPointerCancel={() => hide(false)}
+                onPointerUp={() => hide(false)}
+                onBlur={() => hide(false)}
               >
-                <SwitchCamera />
+                <EyeOff />
+              </button>
+            ) : (
+              <button aria-label="Level" aria-pressed={level} onClick={motion}>
+                <Minus />
+              </button>
+            )}
+            <div className="timer" data-on={!!timer}>
+              {timer ? <span>{timer}s</span> : <Timer />}
+              <select
+                disabled={!!count}
+                aria-label="Timer"
+                value={timer}
+                onChange={(e) => delay(+e.target.value)}
+              >
+                {[0, 3, 5, 10].map((n) => (
+                  <option key={n} value={n}>
+                    {n ? n + " s" : "Timer"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div
+            className="stage"
+            style={{ "--ratio": ratioN } as React.CSSProperties}
+          >
+            <div
+              className="frame"
+              style={
+                {
+                  aspectRatio: String(ratioN),
+                } as React.CSSProperties
+              }
+              onPointerDown={(e) => {
+                if (
+                  e.target === e.currentTarget &&
+                  !count &&
+                  points.current.size < 2
+                ) {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  points.current.set(e.pointerId, pointer(e));
+                }
+              }}
+              onPointerMove={drag}
+              onLostPointerCapture={(e) => points.current.delete(e.pointerId)}
+              onPointerUp={(e) => {
+                const a = points.current.get(e.pointerId),
+                  b = pointer(e);
+                if (
+                  a &&
+                  points.current.size === 1 &&
+                  Math.hypot(a.x - b.x, a.y - b.y) < 4 &&
+                  (p.locked || !ref)
+                )
+                  focus(e);
+                points.current.delete(e.pointerId);
+              }}
+            >
+              <video
+                ref={cam.video}
+                playsInline
+                muted
+                style={{
+                  transform:
+                    "scale(" +
+                    (flip ? -digital : digital) +
+                    "," +
+                    digital +
+                    ")",
+                }}
+              />
+              {layer && (
+                <Pic
+                  blob={layer}
+                  className="overlay"
+                  style={{
+                    opacity: hidden ? 0 : p.opacity / 100,
+                    transform: transform(p),
+                  }}
+                />
+              )}
+              {grid && <div className="grid" />}
+              {level && (
+                <div
+                  className="level"
+                  style={{ transform: "rotate(" + angle + "rad)" }}
+                />
+              )}
+              {!!count && <b>{count}</b>}
+              {!cam.ready && (
+                <button
+                  onClick={() => {
+                    report("");
+                    cam.reconnect();
+                  }}
+                >
+                  Reconnect camera
+                </button>
+              )}
+            </div>
+
+            {processing && <div className="finding">Finding person…</div>}
+            {!expanded && cam.ready && (
+              <div className="lenses" aria-label="Zoom">
+                {[0.5, 1, 2, 4]
+                  .filter((z) => z >= minZoom && z <= maxZoom)
+                  .map((z) => (
+                    <button
+                      key={z}
+                      aria-label={
+                        z + "× " + (hardware ? "camera zoom" : "digital zoom")
+                      }
+                      disabled={!!count}
+                      aria-pressed={currentZoom === z}
+                      onClick={() =>
+                        hardware ? cam.apply("zoom", z) : magnify(z)
+                      }
+                    >
+                      {z === 0.5 ? ".5" : z}
+                      {currentZoom === z ? "×" : ""}
+                    </button>
+                  ))}
+                {![0.5, 1, 2, 4].includes(currentZoom) && (
+                  <button
+                    disabled={!!count}
+                    aria-pressed="true"
+                    onClick={() => expand(true)}
+                  >
+                    {+currentZoom.toFixed(1)}×
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          {expanded && (
+            <div className="drawer">
+              <div className="drawerTitle">
+                Camera controls
+                <button
+                  aria-label="Close controls"
+                  onClick={() => expand(false)}
+                >
+                  <X />
+                </button>
+              </div>
+              {ref && (
+                <fieldset className="row" disabled={processing || !!count}>
+                  <button
+                    disabled={p.locked}
+                    aria-label="Flip reference"
+                    aria-pressed={p.flip}
+                    onClick={() => change({ flip: !p.flip })}
+                  >
+                    <FlipHorizontal /> Flip
+                  </button>
+                  <button
+                    disabled={p.locked}
+                    aria-label="Rotate"
+                    onClick={() => change({ angle: p.angle + Math.PI / 2 })}
+                  >
+                    <RotateCw /> Rotate
+                  </button>
+                </fieldset>
+              )}
+              <fieldset disabled={!!count}>
+                <div className="row">
+                  <select
+                    aria-label="Aspect ratio"
+                    value={ratio}
+                    onChange={(e) => {
+                      aspect(e.target.value);
+                      void db.settings.put({
+                        key: "ratio",
+                        value: e.target.value,
+                      });
+                    }}
+                  >
+                    {["1:1", "3:4", "9:16", "4:3", "16:9"].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                  <button aria-pressed={grid} onClick={() => lines(!grid)}>
+                    Grid
+                  </button>
+                  <button aria-pressed={level} onClick={motion}>
+                    Level
+                  </button>
+                  {(cam.settings.facingMode
+                    ? cam.settings.facingMode === "user"
+                    : front) && (
+                    <button
+                      aria-pressed={mirror}
+                      onClick={() => reflect(!mirror)}
+                    >
+                      Mirror
+                    </button>
+                  )}
+                </div>
+                {(["zoom", "exposureCompensation"] as const).map((k) =>
+                  cam.available(k) ? (
+                    <label key={k}>
+                      {k === "zoom" ? "Lens zoom" : "Exposure"}
+                      <input
+                        type="range"
+                        min={cam.caps[k]?.min}
+                        max={cam.caps[k]?.max}
+                        step={cam.caps[k]?.step || 0.1}
+                        value={cam.settings[k]}
+                        onChange={(e) => cam.apply(k, +e.target.value)}
+                      />
+                      {cam.settings[k]}
+                    </label>
+                  ) : k === "zoom" ? (
+                    <label key={k}>
+                      Digital zoom
+                      <input
+                        type="range"
+                        min="1"
+                        max="4"
+                        step=".1"
+                        value={zoom}
+                        onChange={(e) => magnify(+e.target.value)}
+                      />
+                      {zoom}×
+                    </label>
+                  ) : null,
+                )}
+                {cam.available("torch") && (
+                  <button
+                    aria-pressed={cam.settings.torch}
+                    onClick={() => cam.apply("torch", !cam.settings.torch)}
+                  >
+                    Torch
+                  </button>
+                )}
+                <div className="row">
+                  <button
+                    disabled={voice.active}
+                    aria-pressed={beeps}
+                    onClick={() => {
+                      unlock();
+                      beep(!beeps);
+                    }}
+                  >
+                    Beeps
+                  </button>
+                  <button
+                    disabled={voice.active}
+                    aria-pressed={sound}
+                    onClick={() => {
+                      unlock();
+                      click(!sound);
+                    }}
+                  >
+                    Shutter FX
+                  </button>
+                  <button
+                    disabled={!cam.ready}
+                    aria-pressed={voice.active}
+                    onClick={voice.toggle}
+                  >
+                    {voice.active ? "Say “capture”" : "Voice"}
+                  </button>
+                </div>
+              </fieldset>
+              {cam.available("pointsOfInterest") && (
+                <small>Tap to focus {ref ? "with alignment locked" : ""}</small>
+              )}
+            </div>
+          )}
+          <div className="panel">
+            {ref ? (
+              <fieldset disabled={processing || !!count}>
+                <label className="opacity">
+                  <Blend />
+                  <input
+                    aria-label="Opacity"
+                    type="range"
+                    value={p.opacity}
+                    onChange={(e) => change({ opacity: +e.target.value })}
+                  />
+                  <span>{p.opacity}%</span>
+                </label>
+                <div className="modes">
+                  {(["Original", "Cutout", "Outline"] as const).map((m) => (
+                    <button
+                      key={m}
+                      aria-pressed={p.mode === m}
+                      onClick={() => mode(m)}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ) : (
+              <div className="referenceMode">
+                <button
+                  onClick={() => navigate("References")}
+                  disabled={!!pending}
+                >
+                  <Images />
+                  Choose reference
+                </button>
+                <span>Take reference</span>
+              </div>
+            )}
+            <div className="shutter">
+              <button
+                className="recent"
+                aria-label="Gallery"
+                disabled={processing || (!!pending && !ref)}
+                onClick={() => navigate("Gallery")}
+              >
+                {shots.length ? <Pic blob={shots[0].thumb} /> : <ImageIcon />}
               </button>
               <button
                 className="snap"
@@ -473,194 +777,35 @@ function App() {
                 onClick={() => {
                   unlock();
                   if (count) cancel();
-                  else trigger();
+                  else {
+                    expand(false);
+                    trigger();
+                  }
                 }}
               >
                 {count ? "Stop" : ""}
               </button>
-              <select
-                aria-label="Timer"
-                value={timer}
-                onChange={(e) => delay(+e.target.value)}
+
+              <button
+                aria-label="Switch camera"
+                disabled={!!count}
+                onClick={() => {
+                  switchSide(!front);
+                  magnify(1);
+                }}
               >
-                {[0, 3, 5, 10].map((n) => (
-                  <option key={n} value={n}>
-                    {n ? n + " s" : "Timer"}
-                  </option>
-                ))}
-              </select>
+                <RefreshCw />
+              </button>
             </div>
-            {ref ? (
-              <fieldset disabled={processing || !!count}>
-                <div className="row">
-                  {(["Original", "Cutout", "Outline"] as const).map((m) => (
-                    <button
-                      key={m}
-                      aria-pressed={p.mode === m}
-                      onClick={() => mode(m)}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-                {processing && <p>Finding person on device…</p>}
-                <label>
-                  Opacity{" "}
-                  <input
-                    type="range"
-                    value={p.opacity}
-                    onChange={(e) => change({ opacity: +e.target.value })}
-                  />
-                  {p.opacity}%
-                </label>
-                <div className="row">
-                  <button
-                    aria-label="Lock"
-                    aria-pressed={p.locked}
-                    onClick={() => change({ locked: !p.locked })}
-                  >
-                    {p.locked ? <Lock /> : <Unlock />}
-                  </button>
-                  <button
-                    disabled={p.locked}
-                    aria-label="Flip reference"
-                    aria-pressed={p.flip}
-                    onClick={() => change({ flip: !p.flip })}
-                  >
-                    <FlipHorizontal />
-                  </button>
-                  <button
-                    disabled={p.locked}
-                    aria-label="Rotate"
-                    onClick={() => change({ angle: p.angle + Math.PI / 2 })}
-                  >
-                    <RotateCw />
-                  </button>
-                  <button
-                    onPointerDown={(e) => {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      hide(true);
-                    }}
-                    onLostPointerCapture={() => hide(false)}
-                    onPointerCancel={() => hide(false)}
-                    onPointerUp={() => hide(false)}
-                    onBlur={() => hide(false)}
-                  >
-                    <EyeOff /> Hold
-                  </button>
-                </div>
-              </fieldset>
-            ) : (
-              <p>Take a reference to start aligning.</p>
-            )}
-            <fieldset disabled={!!count}>
-              <div className="row">
-                <select
-                  aria-label="Aspect ratio"
-                  value={ratio}
-                  onChange={(e) => {
-                    aspect(e.target.value);
-                    void db.settings.put({
-                      key: "ratio",
-                      value: e.target.value,
-                    });
-                  }}
-                >
-                  {["1:1", "3:4", "9:16", "4:3", "16:9"].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-                <button aria-pressed={grid} onClick={() => lines(!grid)}>
-                  Grid
-                </button>
-                <button aria-pressed={level} onClick={motion}>
-                  Level
-                </button>
-                {(cam.settings.facingMode
-                  ? cam.settings.facingMode === "user"
-                  : front) && (
-                  <button
-                    aria-pressed={mirror}
-                    onClick={() => reflect(!mirror)}
-                  >
-                    Mirror
-                  </button>
-                )}
-              </div>
-              {(["zoom", "exposureCompensation"] as const).map((k) =>
-                cam.available(k) ? (
-                  <label key={k}>
-                    {k === "zoom" ? "Lens zoom" : "Exposure"}
-                    <input
-                      type="range"
-                      min={cam.caps[k]?.min}
-                      max={cam.caps[k]?.max}
-                      step={cam.caps[k]?.step || 0.1}
-                      value={cam.settings[k]}
-                      onChange={(e) => cam.apply(k, +e.target.value)}
-                    />
-                    {cam.settings[k]}
-                  </label>
-                ) : k === "zoom" ? (
-                  <label key={k}>
-                    Digital zoom
-                    <input
-                      type="range"
-                      min="1"
-                      max="4"
-                      step=".1"
-                      value={zoom}
-                      onChange={(e) => magnify(+e.target.value)}
-                    />
-                    {zoom}×
-                  </label>
-                ) : null,
-              )}
-              {cam.available("torch") && (
-                <button
-                  aria-pressed={cam.settings.torch}
-                  onClick={() => cam.apply("torch", !cam.settings.torch)}
-                >
-                  Torch
-                </button>
-              )}
-              <div className="row">
-                <button
-                  disabled={voice.active}
-                  aria-pressed={beeps}
-                  onClick={() => {
-                    unlock();
-                    beep(!beeps);
-                  }}
-                >
-                  Beeps
-                </button>
-                <button
-                  disabled={voice.active}
-                  aria-pressed={sound}
-                  onClick={() => {
-                    unlock();
-                    click(!sound);
-                  }}
-                >
-                  Shutter FX
-                </button>
-                <button
-                  disabled={!cam.ready}
-                  aria-pressed={voice.active}
-                  onClick={voice.toggle}
-                >
-                  {voice.active ? "Say “capture”" : "Voice"}
-                </button>
-              </div>
-            </fieldset>
           </div>
         </div>
       )}
-      <footer>
-        {usage} · Photos stay on this device. Clearing site data can erase them.
-        Export favourites regularly.
-      </footer>
+      {!active && (
+        <footer>
+          {usage} · Photos stay on this device. Clearing site data can erase
+          them. Export favourites regularly.
+        </footer>
+      )}
     </main>
   );
 }

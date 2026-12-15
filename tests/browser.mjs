@@ -55,17 +55,51 @@ try {
   const png = new PNG({ width: 90, height: 120 });
   for (let i = 0; i < png.data.length; i += 4)
     png.data.set([255, 0, 255, 255], i);
-  await page
-    .locator("[type=file]")
-    .setInputFiles(
-      ["pink.png", "bad.heic", "second.png"].map((name) => ({
-        name,
-        mimeType: "image/png",
-        buffer: name === "bad.heic" ? Buffer.from("bad") : PNG.sync.write(png),
-      })),
-    );
+  await page.locator("[type=file]").setInputFiles(
+    ["pink.png", "bad.heic", "second.png"].map((name) => ({
+      name,
+      mimeType: "image/png",
+      buffer: name === "bad.heic" ? Buffer.from("bad") : PNG.sync.write(png),
+    })),
+  );
   await page.getByText(/Could not import/).waitFor();
   await click("pink.png");
+  await click("2× digital zoom");
+  assert.deepEqual(
+    await page.locator("video").evaluate((v) => {
+      const m = new DOMMatrix(getComputedStyle(v).transform);
+      return [m.a, m.d];
+    }),
+    [2, 2],
+  );
+  await click("1× digital zoom");
+  await click("Camera controls");
+  await click("Grid");
+  await page.locator(".grid").waitFor();
+  await click("Close controls");
+  for (const [width, height] of [
+    [844, 390],
+    [375, 620],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const inside = await page.evaluate(() =>
+      [".frame", ".shutter", ".opacity", ".rail", ".modes", ".lenses"].every(
+        (selector) => {
+          const r = document.querySelector(selector).getBoundingClientRect();
+          return (
+            r.width > 0 &&
+            r.height > 0 &&
+            r.left >= 0 &&
+            r.top >= 0 &&
+            r.right <= innerWidth + 0.1 &&
+            r.bottom <= innerHeight + 0.1
+          );
+        },
+      ),
+    );
+    assert(inside, "Camera controls fit " + width + "×" + height);
+  }
   await page.getByLabel("Opacity").fill("100");
   await click("Lock");
   await page.waitForFunction(

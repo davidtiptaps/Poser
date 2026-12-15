@@ -1,6 +1,6 @@
-# Poser 0.0.1
+# Poser 0.0.2
 
-A local portrait reference camera for iPhone. The first release uses a temporary interface. Change layout and colors in src/style.css, camera controls in src/main.tsx, library and gallery presentation in their respective TSX files, and temporary icon geometry in scripts/icons.mjs. Run `node scripts/icons.mjs` after changing the icons. Version comes from package.json. For subsequent updates use `npm version patch --no-git-tag-version` and commit the updated lockfile.
+A local portrait reference camera for iPhone. Use the top chevron in Camera for framing, transforms, and sound controls. The left thumbnail opens References and the thumbnail beside the shutter opens Gallery. Change layout and colors in src/camera.css and src/style.css, camera controls in src/main.tsx, library and gallery presentation in their respective TSX files, and temporary icon geometry in scripts/icons.mjs. Run `node scripts/icons.mjs` after changing the icons. Version comes from package.json. For subsequent updates use `npm version patch --no-git-tag-version` and commit the updated lockfile.
 
 ## Start on Windows
 
