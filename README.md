@@ -1,4 +1,4 @@
-# Poser 0.0.0
+# Poser 0.0.1
 
 A local portrait reference camera for iPhone. The first release uses a temporary interface. Change layout and colors in src/style.css, camera controls in src/main.tsx, library and gallery presentation in their respective TSX files, and temporary icon geometry in scripts/icons.mjs. Run `node scripts/icons.mjs` after changing the icons. Version comes from package.json. For subsequent updates use `npm version patch --no-git-tag-version` and commit the updated lockfile.
 
@@ -38,6 +38,8 @@ npm run test:browser
 ```
 
 Use localhost for desktop development. Browser checks start a temporary loopback static server on an OS-assigned port and never call Tailscale. They use a deterministic generated green stream, an opaque magenta overlay, mixed batch imports, an offline NASA test portrait, direct downloaded JPEG pixel checks, simulated interruption, cancellation, rapid shots, comparison, multiple selection, a simulated service worker update, persistence, denied access and a request audit. No microphone is used in the test. The browser test checks for foreign requests and non-GET traffic. It cannot certify OS speech behavior. Unit tests cover framing, transforms, mask boundaries, timers, storage migration, link protection, write failure and fixture-only port selection. See [device checks](DEVICE-TESTS.md) for the outstanding physical work.
+
+Workbox 7.4.1 requests an older glob. The project overrides only its glob dependency to 15.0.5. Remove the override when Workbox supports a patched release directly. Keep npm optional dependencies enabled because esbuild uses its platform package with the fallback install script disabled.
 
 ## Bundled software and fixtures
 
