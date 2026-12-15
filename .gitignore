@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.stage/
+.previous/
+origin.json
+public/wasm/
+*.log
